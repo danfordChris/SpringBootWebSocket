@@ -1,0 +1,9 @@
+com/chat/controller/RoomController.class
+com/chat/model/Room.class
+com/chat/ChatApplication.class
+com/chat/service/RoomService.class
+com/chat/model/ChatMessage$MessageType.class
+com/chat/model/ChatMessage.class
+com/chat/controller/ChatController.class
+com/chat/config/WebSocketEventListener.class
+com/chat/config/WebSocketConfig.class

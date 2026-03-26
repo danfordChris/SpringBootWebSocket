@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Chatter</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#111b21;
+  --sidebar:#111b21;
+  --sidebar-hover:#2a3942;
+  --sidebar-active:#2a3942;
+  --header:#202c33;
+  --panel:#0d1418;
+  --input-bg:#2a3942;
+  --border:#2a3942;
+  --accent:#00a884;
+  --accent-light:#d9fdd3;
+  --accent-dim:#005c4b;
+  --text:#e9edef;
+  --text-2:#aebac1;
+  --text-3:#667781;
+  --sent-bg:#005c4b;
+  --recv-bg:#202c33;
+  --online:#00a884;
+  --danger:#f15c6d;
+  --system:#8696a0;
+  --radius:8px;
+  --font:'Inter',system-ui,sans-serif;
+  --mono:'JetBrains Mono',monospace;
+}
+
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;overflow:hidden;-webkit-font-smoothing:antialiased}
+
+/* ── App Shell ─────────────────────────────────────────────────── */
+#app{display:flex;height:100vh;width:100vw}
+
+/* ── Login overlay ─────────────────────────────────────────────── */
+#loginOverlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.85);
+  display:flex;align-items:center;justify-content:center;
+  z-index:100;backdrop-filter:blur(8px);
+}
+.login-card{
+  background:#202c33;border-radius:16px;padding:40px 36px;
+  width:100%;max-width:380px;display:flex;flex-direction:column;gap:20px;
+  box-shadow:0 24px 64px rgba(0,0,0,.6);
+}
+.login-logo{display:flex;align-items:center;gap:10px}
+.login-logo svg{width:36px;height:36px;color:var(--accent)}
+.login-logo h1{font-size:22px;font-weight:700;letter-spacing:-.5px}
+.login-logo h1 span{color:var(--accent)}
+.login-card p{font-size:13px;color:var(--text-2);line-height:1.5}
+.field-lbl{font-size:11px;font-family:var(--mono);color:var(--text-3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+.txt-input{
+  width:100%;background:var(--input-bg);border:1.5px solid transparent;
+  color:var(--text);font-family:var(--mono);font-size:14px;
+  padding:11px 14px;border-radius:var(--radius);outline:none;
+  transition:border-color .2s,box-shadow .2s;
+}
+.txt-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,168,132,.15)}
+.txt-input::placeholder{color:var(--text-3)}
+.btn-primary{
+  padding:12px;background:var(--accent);color:#fff;font-weight:600;
+  font-size:14px;border:none;border-radius:var(--radius);cursor:pointer;
+  transition:background .2s,transform .1s;
+}
+.btn-primary:hover{background:#00c79a}
+.btn-primary:active{transform:scale(.98)}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── Sidebar ───────────────────────────────────────────────────── */
+#sidebar{
+  width:360px;flex-shrink:0;background:var(--sidebar);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+}
+
+/* Sidebar header */
+.sb-header{
+  display:flex;align-items:center;gap:10px;
+  padding:12px 16px;background:var(--header);flex-shrink:0;
+}
+.sb-my-avatar{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0;cursor:default}
+.sb-title{font-size:17px;font-weight:600;flex:1}
+.icon-btn{
+  width:36px;height:36px;border:none;background:none;color:var(--text-2);
+  border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:background .15s;flex-shrink:0;
+}
+.icon-btn:hover{background:rgba(255,255,255,.08)}
+.icon-btn svg{width:20px;height:20px}
+
+/* Search */
+.sb-search{padding:8px 12px;flex-shrink:0}
+.sb-search-wrap{display:flex;align-items:center;gap:8px;background:var(--input-bg);border-radius:8px;padding:8px 12px}
+.sb-search-wrap svg{width:16px;height:16px;color:var(--text-3);flex-shrink:0}
+.sb-search-wrap input{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:14px}
+.sb-search-wrap input::placeholder{color:var(--text-3)}
+
+/* Room tabs */
+.sb-tabs{display:flex;flex-shrink:0;border-bottom:1px solid var(--border)}
+.sb-tab{flex:1;padding:10px 4px;text-align:center;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-3);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;transition:color .2s,border-color .2s}
+.sb-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* Room list */
+#roomList{flex:1;overflow-y:auto}
+#roomList::-webkit-scrollbar{width:4px}
+#roomList::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+
+.room-item{
+  display:flex;align-items:center;gap:12px;
+  padding:12px 16px;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.04);
+  transition:background .15s;position:relative;
+}
+.room-item:hover{background:var(--sidebar-hover)}
+.room-item.active{background:var(--sidebar-active)}
+
+.room-icon{
+  width:48px;height:48px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:18px;flex-shrink:0;
+}
+.room-info{flex:1;min-width:0}
+.room-name-row{display:flex;align-items:baseline;gap:8px}
+.room-name{font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.room-time{font-size:11px;color:var(--text-3);flex-shrink:0}
+.room-preview{font-size:13px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.room-badge{
+  min-width:20px;height:20px;border-radius:10px;background:var(--accent);
+  color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;
+  padding:0 4px;position:absolute;right:16px;bottom:14px;
+}
+
+/* ── Main Chat ─────────────────────────────────────────────────── */
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+
+/* Empty state */
+#emptyState{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:16px;color:var(--text-3);background:var(--panel);
+}
+#emptyState svg{width:80px;height:80px;opacity:.3}
+#emptyState p{font-size:16px}
+#emptyState small{font-size:13px;color:var(--text-3)}
+
+/* Chat header */
+#chatHeader{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 16px;background:var(--header);flex-shrink:0;
+  border-bottom:1px solid var(--border);
+}
+.ch-avatar{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex-shrink:0}
+.ch-info{flex:1;min-width:0}
+.ch-name{font-size:16px;font-weight:600}
+.ch-meta{font-size:12px;color:var(--text-2)}
+
+/* Messages */
+#messages{
+  flex:1;overflow-y:auto;padding:20px 12%;
+  display:flex;flex-direction:column;gap:2px;
+  background:var(--panel);
+  background-image:url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.015'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+#messages::-webkit-scrollbar{width:4px}
+#messages::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px}
+
+.sys-msg{
+  text-align:center;margin:8px 0;
+  font-size:12px;color:var(--system);
+}
+.sys-msg span{background:rgba(17,27,33,.7);padding:4px 12px;border-radius:10px}
+
+.msg-row{display:flex;flex-direction:column;margin-bottom:2px;animation:fadeUp .18s ease}
+.msg-row.sent{align-items:flex-end}
+.msg-row.recv{align-items:flex-start}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+.msg-sender-name{font-size:12px;font-weight:600;margin:6px 0 2px 12px}
+
+.bubble{
+  max-width:65%;padding:8px 12px 22px;border-radius:8px;
+  position:relative;line-height:1.5;font-size:14.5px;word-break:break-word;
+}
+.bubble.sent{background:var(--sent-bg);border-radius:8px 0 8px 8px;color:#e9edef}
+.bubble.recv{background:var(--recv-bg);border-radius:0 8px 8px 8px;color:var(--text)}
+
+.bubble-time{
+  position:absolute;bottom:5px;right:10px;
+  font-size:10.5px;color:rgba(233,237,239,.6);white-space:nowrap;
+}
+.bubble.recv .bubble-time{color:var(--text-3)}
+
+/* ── Input ─────────────────────────────────────────────────────── */
+#inputArea{
+  display:flex;align-items:flex-end;gap:8px;
+  padding:10px 16px 14px;background:var(--header);flex-shrink:0;
+}
+#msgInput{
+  flex:1;min-height:42px;max-height:140px;overflow-y:auto;resize:none;
+  background:var(--input-bg);border:none;border-radius:10px;
+  color:var(--text);font-family:var(--font);font-size:15px;
+  padding:10px 14px;outline:none;line-height:1.5;
+}
+#msgInput::placeholder{color:var(--text-3)}
+.btn-send{
+  width:42px;height:42px;background:var(--accent);border:none;border-radius:50%;
+  color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;transition:background .2s,transform .1s;
+}
+.btn-send:hover{background:#00c79a}
+.btn-send:active{transform:scale(.92)}
+.btn-send svg{width:20px;height:20px}
+
+/* ── Create Room Modal ─────────────────────────────────────────── */
+#createModal{
+  position:fixed;inset:0;background:rgba(0,0,0,.7);
+  display:none;align-items:center;justify-content:center;z-index:99;
+  backdrop-filter:blur(4px);
+}
+#createModal.open{display:flex}
+.modal-card{
+  background:#202c33;border-radius:12px;padding:28px 24px;
+  width:100%;max-width:360px;display:flex;flex-direction:column;gap:16px;
+}
+.modal-card h3{font-size:17px;font-weight:600}
+.modal-footer{display:flex;gap:8px;justify-content:flex-end}
+.btn-ghost{padding:8px 16px;background:none;border:1px solid var(--border);color:var(--text-2);border-radius:6px;cursor:pointer;font-size:13px;transition:border-color .2s}
+.btn-ghost:hover{border-color:var(--text-2)}
+.btn-sm{padding:8px 16px;background:var(--accent);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;transition:background .2s}
+.btn-sm:hover{background:#00c79a}
+
+/* ── Toast ─────────────────────────────────────────────────────── */
+#toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:#303d45;color:var(--text);font-size:13px;padding:10px 20px;
+  border-radius:8px;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;z-index:200;
+  white-space:nowrap;
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- ── Login ───────────────────────────────────────────────────── -->
+<div id="loginOverlay">
+  <div class="login-card">
+    <div class="login-logo">
+      <svg viewBox="0 0 32 32" fill="currentColor"><path d="M16 2C8.27 2 2 8.27 2 16c0 2.44.65 4.73 1.78 6.72L2 30l7.47-1.76A13.93 13.93 0 0016 30c7.73 0 14-6.27 14-14S23.73 2 16 2zm7.26 19.38c-.3.85-1.77 1.62-2.43 1.72-.62.1-1.4.14-2.26-.14a20.7 20.7 0 01-2.04-.75C13.37 21 11 17.95 10.82 17.72c-.18-.23-1.46-1.94-1.46-3.7 0-1.77.93-2.64 1.26-3 .33-.36.72-.45.96-.45l.69.01c.22 0 .52-.08.82.62.3.72 1.03 2.5 1.12 2.68.09.18.15.4.03.63-.12.24-.18.38-.36.59-.18.21-.38.47-.54.63-.18.18-.37.38-.16.74.21.36.94 1.55 2.02 2.51 1.39 1.24 2.56 1.62 2.92 1.8.36.18.57.15.78-.09.21-.24.9-1.05 1.14-1.41.24-.36.48-.3.81-.18.33.12 2.1.99 2.46 1.17.36.18.6.27.69.42.09.15.09.87-.21 1.72z"/></svg>
+      <h1>Chat<span>ter</span></h1>
+    </div>
+    <p>Real-time group chats. Pick a name and jump into any room.</p>
+    <div>
+      <div class="field-lbl">Your display name</div>
+      <input id="usernameInput" class="txt-input" type="text" placeholder="e.g. Alice" maxlength="20" autocomplete="off"/>
+    </div>
+    <button class="btn-primary" id="joinBtn">Start chatting →</button>
+  </div>
+</div>
+
+<!-- ── App ─────────────────────────────────────────────────────── -->
+<div id="app">
+
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div class="sb-header">
+      <div class="sb-my-avatar" id="myAvatar"></div>
+      <span class="sb-title">Chatter</span>
+      <button class="icon-btn" id="newRoomBtn" title="New room">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+
+    <div class="sb-search">
+      <div class="sb-search-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="searchInput" type="text" placeholder="Search rooms…"/>
+      </div>
+    </div>
+
+    <div id="roomList"></div>
+  </div>
+
+  <!-- Main -->
+  <div id="main">
+    <div id="emptyState">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <p>Select a room to start chatting</p>
+      <small>or create a new one with the + button</small>
+    </div>
+
+    <div id="chatHeader" style="display:none">
+      <div class="ch-avatar" id="chAvatar"></div>
+      <div class="ch-info">
+        <div class="ch-name" id="chName"></div>
+        <div class="ch-meta" id="chMeta"></div>
+      </div>
+    </div>
+
+    <div id="messages" style="display:none"></div>
+
+    <div id="inputArea" style="display:none">
+      <textarea id="msgInput" placeholder="Type a message…" rows="1"></textarea>
+      <button class="btn-send" id="sendBtn">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Create Room Modal ───────────────────────────────────────── -->
+<div id="createModal">
+  <div class="modal-card">
+    <h3>Create a new room</h3>
+    <div>
+      <div class="field-lbl">Room name</div>
+      <input id="newRoomName" class="txt-input" type="text" placeholder="e.g. Design Team" maxlength="32"/>
+    </div>
+    <div>
+      <div class="field-lbl">Description (optional)</div>
+      <input id="newRoomDesc" class="txt-input" type="text" placeholder="What's this room about?" maxlength="80"/>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-ghost" id="cancelCreate">Cancel</button>
+      <button class="btn-sm" id="confirmCreate">Create Room</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────
+let username    = '';
+let stomp       = null;
+let activeRoom  = null;          // current room object
+let rooms       = {};            // id → {id,name,description,memberCount}
+let roomHistory = {};            // id → [{...msg}]
+let unread      = {};            // id → count
+let subscriptions = {};          // id → stomp subscription handle
+
+// ── Palette ──────────────────────────────────────────────────────
+const PALETTE = [
+  ['#d4657a','#fff'],['#7b8def','#fff'],['#5db075','#fff'],
+  ['#e0902e','#fff'],['#b06aaf','#fff'],['#00a884','#fff'],
+  ['#e0705e','#fff'],['#3d9fd5','#fff'],
+];
+function colorFor(str) {
+  let h = 0;
+  for (const c of str) h = (h*31 + c.charCodeAt(0))|0;
+  return PALETTE[Math.abs(h) % PALETTE.length];
+}
+function initials(str) { return str.slice(0,2).toUpperCase(); }
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function ts(){ return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }
+
+// ── DOM ───────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const loginOverlay  = $('loginOverlay');
+const usernameInput = $('usernameInput');
+const joinBtn       = $('joinBtn');
+const myAvatar      = $('myAvatar');
+const roomList      = $('roomList');
+const emptyState    = $('emptyState');
+const chatHeader    = $('chatHeader');
+const chAvatar      = $('chAvatar');
+const chName        = $('chName');
+const chMeta        = $('chMeta');
+const messages      = $('messages');
+const inputArea     = $('inputArea');
+const msgInput      = $('msgInput');
+const sendBtn       = $('sendBtn');
+const searchInput   = $('searchInput');
+const newRoomBtn    = $('newRoomBtn');
+const createModal   = $('createModal');
+const cancelCreate  = $('cancelCreate');
+const confirmCreate = $('confirmCreate');
+const newRoomName   = $('newRoomName');
+const newRoomDesc   = $('newRoomDesc');
+const toast         = $('toast');
+
+// ── Toast ─────────────────────────────────────────────────────────
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>toast.classList.remove('show'), 2800);
+}
+
+// ── Login ─────────────────────────────────────────────────────────
+function connect() {
+  const name = usernameInput.value.trim();
+  if (!name) { showToast('Enter a display name'); return; }
+  username = name;
+  joinBtn.disabled = true;
+  joinBtn.textContent = 'Connecting…';
+
+  const sock = new SockJS('/ws');
+  stomp = Stomp.over(sock);
+  stomp.debug = null;
+
+  stomp.connect({}, () => {
+    loginOverlay.style.display = 'none';
+    const [bg,fg] = colorFor(username);
+    myAvatar.style.background = bg;
+    myAvatar.style.color = fg;
+    myAvatar.textContent = initials(username);
+    loadRooms();
+  }, err => {
+    joinBtn.disabled = false;
+    joinBtn.textContent = 'Start chatting →';
+    showToast('Connection failed — is the server running?');
+    console.error(err);
+  });
+}
+
+// ── Load rooms ────────────────────────────────────────────────────
+async function loadRooms() {
+  try {
+    const res  = await fetch('/api/rooms');
+    const list = await res.json();
+    list.forEach(r => { rooms[r.id] = r; roomHistory[r.id] = roomHistory[r.id]||[]; unread[r.id]=unread[r.id]||0; });
+    renderRoomList();
+  } catch(e) { showToast('Failed to load rooms'); }
+}
+
+// ── Render sidebar room list ──────────────────────────────────────
+function renderRoomList(filter='') {
+  roomList.innerHTML = '';
+  const q = filter.toLowerCase();
+  Object.values(rooms)
+    .filter(r => r.name.toLowerCase().includes(q) || r.description?.toLowerCase().includes(q))
+    .sort((a,b) => a.name.localeCompare(b.name))
+    .forEach(room => {
+      const isActive = activeRoom && activeRoom.id === room.id;
+      const hist     = roomHistory[room.id] || [];
+      const last     = hist[hist.length-1];
+      const badge    = unread[room.id] || 0;
+      const [bg]     = colorFor(room.name);
+
+      const div = document.createElement('div');
+      div.className = 'room-item' + (isActive ? ' active' : '');
+      div.dataset.id = room.id;
+      div.innerHTML = `
+        <div class="room-icon" style="background:${bg}20;color:${bg}">${initials(room.name)}</div>
+        <div class="room-info">
+          <div class="room-name-row">
+            <span class="room-name">${esc(room.name)}</span>
+            ${last ? `<span class="room-time">${last.time||''}</span>` : ''}
+          </div>
+          <div class="room-preview">${last ? esc(last.preview) : (room.description||'No messages yet')}</div>
+        </div>
+        ${badge>0 ? `<div class="room-badge">${badge}</div>` : ''}
+      `;
+      div.addEventListener('click', () => openRoom(room.id));
+      roomList.appendChild(div);
+    });
+}
+
+// ── Open / switch room ────────────────────────────────────────────
+function openRoom(roomId) {
+  const room = rooms[roomId];
+  if (!room) return;
+
+  // Leave previous room's stomp subscription (keep sub alive for background notifs)
+  activeRoom = room;
+  unread[roomId] = 0;
+
+  // Subscribe if not already
+  if (!subscriptions[roomId]) {
+    subscriptions[roomId] = stomp.subscribe('/topic/room/' + roomId, frame => {
+      onRoomMessage(roomId, JSON.parse(frame.body));
+    });
+    stomp.subscribe('/topic/room/' + roomId + '/meta', frame => {
+      const data = JSON.parse(frame.body);
+      if (rooms[roomId]) rooms[roomId].memberCount = data.memberCount;
+      if (activeRoom && activeRoom.id === roomId) updateChatHeader();
+      renderRoomList(searchInput.value);
+    });
+    // Announce join
+    stomp.send('/app/chat.join/' + roomId, {},
+      JSON.stringify({ sender: username, roomId }));
+  }
+
+  // Show chat panel
+  emptyState.style.display = 'none';
+  chatHeader.style.display = 'flex';
+  messages.style.display   = 'flex';
+  inputArea.style.display  = 'flex';
+
+  updateChatHeader();
+  renderMessages(roomId);
+  renderRoomList(searchInput.value);
+  msgInput.focus();
+}
+
+function updateChatHeader() {
+  if (!activeRoom) return;
+  const [bg,fg] = colorFor(activeRoom.name);
+  chAvatar.style.background = bg;
+  chAvatar.style.color = fg;
+  chAvatar.textContent = initials(activeRoom.name);
+  chName.textContent   = activeRoom.name;
+  const mc = activeRoom.memberCount||0;
+  chMeta.textContent   = `${mc} member${mc===1?'':'s'} · ${activeRoom.description||''}`;
+}
+
+// ── Receive STOMP message ─────────────────────────────────────────
+function onRoomMessage(roomId, msg) {
+  const room = rooms[roomId];
+  if (!room) return;
+
+  const time = msg.timestamp || ts();
+
+  if (msg.type === 'JOIN' || msg.type === 'LEAVE') {
+    // Update member count optimistically (server also sends /meta)
+    room.memberCount = (room.memberCount||0) + (msg.type==='JOIN'?1:-1);
+    room.memberCount = Math.max(0, room.memberCount);
+
+    (roomHistory[roomId] = roomHistory[roomId]||[]).push({
+      type: msg.type, text: msg.content, time, preview: msg.content
+    });
+
+    if (activeRoom && activeRoom.id === roomId) {
+      appendSysMsg(msg.content);
+      updateChatHeader();
+    }
+  } else {
+    const entry = { type:'CHAT', sender:msg.sender, text:msg.content, time, preview: msg.sender+': '+msg.content };
+    (roomHistory[roomId] = roomHistory[roomId]||[]).push(entry);
+
+    if (activeRoom && activeRoom.id === roomId) {
+      appendBubble(entry);
+    } else {
+      unread[roomId] = (unread[roomId]||0)+1;
+    }
+  }
+  renderRoomList(searchInput.value);
+}
+
+// ── Render messages ───────────────────────────────────────────────
+function renderMessages(roomId) {
+  messages.innerHTML = '';
+  const hist = roomHistory[roomId] || [];
+  hist.forEach(m => {
+    if (m.type === 'CHAT') appendBubble(m);
+    else appendSysMsg(m.text);
+  });
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function appendBubble(m) {
+  const sent = m.sender === username;
+  const [bg]  = colorFor(m.sender||'');
+
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + (sent ? 'sent' : 'recv');
+
+  if (!sent) {
+    const senderEl = document.createElement('div');
+    senderEl.className = 'msg-sender-name';
+    senderEl.style.color = bg;
+    senderEl.textContent = m.sender;
+    row.appendChild(senderEl);
+  }
+
+  const bub = document.createElement('div');
+  bub.className = 'bubble ' + (sent ? 'sent' : 'recv');
+  bub.innerHTML = `${esc(m.text)}<span class="bubble-time">${m.time||''}</span>`;
+  row.appendChild(bub);
+
+  messages.appendChild(row);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function appendSysMsg(text) {
+  const el = document.createElement('div');
+  el.className = 'sys-msg';
+  el.innerHTML = `<span>${esc(text)}</span>`;
+  messages.appendChild(el);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+// ── Send message ──────────────────────────────────────────────────
+function sendMessage() {
+  if (!activeRoom || !stomp) return;
+  const text = msgInput.value.trim();
+  if (!text) return;
+
+  stomp.send('/app/chat.send/' + activeRoom.id, {},
+    JSON.stringify({ sender: username, content: text, roomId: activeRoom.id }));
+
+  msgInput.value = '';
+  msgInput.style.height = 'auto';
+}
+
+// ── Create room ───────────────────────────────────────────────────
+async function createRoom() {
+  const name = newRoomName.value.trim();
+  const desc = newRoomDesc.value.trim();
+  if (!name) { showToast('Room name required'); return; }
+
+  confirmCreate.disabled = true;
+  try {
+    const res  = await fetch('/api/rooms', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ name, description: desc })
+    });
+    if (!res.ok) { const e=await res.json(); showToast(e.error||'Error'); return; }
+    const room = await res.json();
+    rooms[room.id]       = room;
+    roomHistory[room.id] = [];
+    unread[room.id]      = 0;
+    createModal.classList.remove('open');
+    newRoomName.value = '';
+    newRoomDesc.value = '';
+    renderRoomList(searchInput.value);
+    openRoom(room.id);
+  } catch(e) { showToast('Failed to create room'); }
+  finally { confirmCreate.disabled = false; }
+}
+
+// ── Event wiring ──────────────────────────────────────────────────
+joinBtn.addEventListener('click', connect);
+usernameInput.addEventListener('keydown', e => { if(e.key==='Enter') connect(); });
+
+sendBtn.addEventListener('click', sendMessage);
+msgInput.addEventListener('keydown', e => {
+  if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+msgInput.addEventListener('input', () => {
+  msgInput.style.height = 'auto';
+  msgInput.style.height = Math.min(msgInput.scrollHeight, 140)+'px';
+});
+
+newRoomBtn.addEventListener('click', () => createModal.classList.add('open'));
+cancelCreate.addEventListener('click', () => createModal.classList.remove('open'));
+confirmCreate.addEventListener('click', createRoom);
+newRoomName.addEventListener('keydown', e => { if(e.key==='Enter') createRoom(); });
+
+createModal.addEventListener('click', e => { if(e.target===createModal) createModal.classList.remove('open'); });
+
+searchInput.addEventListener('input', () => renderRoomList(searchInput.value));
+</script>
+</body>
+</html>
